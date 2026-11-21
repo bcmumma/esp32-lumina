@@ -4,10 +4,12 @@
 #include <Arduino.h>
 #include <ESP_I2S.h>
 
-static constexpr int PIN_MCLK = 20; // PCM1808 SCK / SCKI / MCLK
-static constexpr int PIN_BCLK = 21; // PCM1808 BCK
-static constexpr int PIN_LRCK = 47; // PCM1808 LRC / LRCK
-static constexpr int PIN_DIN  = 48; // PCM1808 OUT / DOUT -> ESP32-S3
+// Moved 2026-11-18 (replacement S3): 20/21/47/48 -> 38/39/40/41, which frees the RGB LED (GPIO48)
+// and the native USB pins (GPIO19/20).
+static constexpr int PIN_MCLK = 38; // PCM1808 SCK / SCKI / MCLK
+static constexpr int PIN_BCLK = 39; // PCM1808 BCK
+static constexpr int PIN_LRCK = 40; // PCM1808 LRC / LRCK
+static constexpr int PIN_DIN  = 41; // PCM1808 OUT / DOUT -> ESP32-S3
 
 static constexpr uint32_t SAMPLE_RATE = 48000;
 static constexpr int BLOCK_FRAMES = 256;

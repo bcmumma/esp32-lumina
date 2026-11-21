@@ -4,12 +4,19 @@
 
 ## Sender: ESP32-S3 + PCM1808
 
-| PCM1808 signal | ESP32-S3 GPIO |
-|---|---|
-| SCKI / MCLK | 20 |
-| BCK | 21 |
-| LRCK | 47 |
-| DOUT | 48 |
+| PCM1808 signal | ESP32-S3 GPIO (since 2026-11-18) | Before |
+|---|---|---|
+| SCKI / MCLK | 38 | 20 |
+| BCK | 39 | 21 |
+| LRCK | 40 | 47 |
+| DOUT | 41 | 48 |
+
+- **Replacement S3 (2026-11-18):** the first S3 was fried (cause unknown). The spare is the same model, and the PCM1808 moved to GPIO 38–41, the same wire order seven pins further along the same header. This frees GPIO48 (the onboard RGB LED) and GPIO19/20 (native USB). It avoids the strapping pins (0, 3, 45, 46), the octal PSRAM (35–37) and the UART (43, 44). The first PCM1808 on the new board read all zeros (DOUT held low, clocks good at the S3 pins); a replacement module worked (2026-11-21).
+- **Levels on the new board (2026-11-21, `/api/live` raw RMS, shift 16):**
+  - FLX4 line out, decks stopped: volume about 12 typical, 37 peak.
+  - FLX4 playing a track: about 715 typical, 2,400 loudest, no clipping.
+  - PC bench chain (Modi/Magni): noise about 20 with bursts to about 110, from the PC end (unplugged input: 5.5 / 24; a shorter cable made no difference). A -12 dBFS tone read about 3,100, full scale about 12,400, no clipping.
+  - Saved volume floor 60 (default 44; tuned for the FLX4). Bass, mid and treble floors unchanged.
 
 - A common ground is required.
 - MD0, MD1, and FMT are tied to ground.
@@ -23,7 +30,7 @@
     - silence read -55 dBFS peak and -67 dBFS RMS.
   - So a full-scale 0 dBFS track would peak around -13 dBFS at the ADC: about 13 dB of headroom and no clipping. This holds only if the knob and the Windows volume stay where they are.
 - **Unknown:** the exact S3 dev board model (CH343 USB serial, a big RGB LED, a red power LED and a green activity LED).
-- **Onboard RGB LED (tested 2026-10-31):** it is on **GPIO48**, the PCM1808 DOUT line. Writes to GPIO38 never reached it, and it changes colour by itself because the audio data line drives it. The owner saw it white, then red. Lumina can't switch it off while DOUT is on GPIO48. **Options (wiring is the owner's):**
+- **Onboard RGB LED:** since the 2026-11-18 pin move, GPIO48 is free and the firmware reports the Status light switch usable (owner to confirm the switch). History, from the old wiring (tested 2026-10-31): it is on **GPIO48**, which was the PCM1808 DOUT line. Writes to GPIO38 never reached it, and it changes colour by itself because the audio data line drives it. The owner saw it white, then red. Lumina can't switch it off while DOUT is on GPIO48. **Options (wiring is the owner's):**
   - **Move PCM1808 OUT from GPIO48 to GPIO38** (free, on the same header). Claude then changes `PIN_DIN` to 38, the Advanced → Status light switch controls the LED, and the audio levels need one re-check.
   - Or open the board's RGB solder jumper, if it has one (on the back, near the LED).
   - Or cover the LED.
