@@ -983,7 +983,7 @@ function renderControl(c) {
   $("srcNote").textContent = notes[c.source] || "";
   $("liveSrcNote").textContent = c.source === "artnet" ? "SoundSwitch only: looks paused"
     : c.active === "artnet" ? "SoundSwitch playing: looks return when it stops"
-    : c.active === "hybrid" ? "Hybrid: your look in SoundSwitch's colour" : "";
+    : c.active === "hybrid" ? "Hybrid: your look, moved by the music" : "";
   // Strobe (both pages)
   const on = !!c.strobeEnabled;
   $("strobeTog").setAttribute("aria-pressed", String(on));
