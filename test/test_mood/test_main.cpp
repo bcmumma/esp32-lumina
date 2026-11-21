@@ -65,6 +65,42 @@ static void test_drift_from_sender_clock() {
   TEST_ASSERT_EQUAL_UINT8(0, mood::drift(256 * mood::kDriftStepMs));  // one turn of the wheel = about 20 s
 }
 
+// Mood cycle (owner, 2026-11-21): no mood picked = step through the page's moods.
+static void test_cycle_holds_each_mood() {
+  const uint32_t period = mood::kCycleHoldMs + mood::kCycleFadeMs;
+  for (uint8_t i = 0; i < mood::kMoodCount; i++) {
+    const mood::Range r = mood::cycle(i * period + mood::kCycleHoldMs / 2);
+    TEST_ASSERT_EQUAL_UINT8(mood::kMoods[i][0], r.from);
+    TEST_ASSERT_EQUAL_UINT8((uint8_t)(mood::kMoods[i][1] - mood::kMoods[i][0]), r.span);
+  }
+  const mood::Range again = mood::cycle(mood::kMoodCount * period + 1000);  // wraps to the first
+  TEST_ASSERT_EQUAL_UINT8(mood::kMoods[0][0], again.from);
+}
+
+static void test_cycle_fades_smoothly() {
+  // Across a whole cycle, in 50 ms steps: both ends move a few hue steps at most, and the range never
+  // flips into a near-full-wheel span (an end going the long way round).
+  const uint32_t total = mood::kMoodCount * (mood::kCycleHoldMs + mood::kCycleFadeMs);
+  mood::Range prev = mood::cycle(0);
+  for (uint32_t ms = 50; ms <= total; ms += 50) {
+    const mood::Range r = mood::cycle(ms);
+    TEST_ASSERT_TRUE(abs((int8_t)(uint8_t)(r.from - prev.from)) <= 2);
+    TEST_ASSERT_TRUE(abs((int8_t)(uint8_t)((r.from + r.span) - (prev.from + prev.span))) <= 2);
+    TEST_ASSERT_TRUE(r.span <= 60);
+    prev = r;
+  }
+}
+
+static void test_range_picks_mood_or_cycle() {
+  const mood::Range own = mood::range(strand_with(165, 200), 123456);
+  TEST_ASSERT_EQUAL_UINT8(165, own.from);
+  TEST_ASSERT_EQUAL_UINT8(35, own.span);
+  const mood::Range cyc = mood::range(strand_with(0, 0), 123456);
+  const mood::Range want = mood::cycle(123456);
+  TEST_ASSERT_EQUAL_UINT8(want.from, cyc.from);
+  TEST_ASSERT_EQUAL_UINT8(want.span, cyc.span);
+}
+
 void setup() {
   delay(2000);
   UNITY_BEGIN();
@@ -74,6 +110,9 @@ void setup() {
   RUN_TEST(test_every_colour_inside_the_range);
   RUN_TEST(test_turning_hue_never_jumps);
   RUN_TEST(test_drift_from_sender_clock);
+  RUN_TEST(test_cycle_holds_each_mood);
+  RUN_TEST(test_cycle_fades_smoothly);
+  RUN_TEST(test_range_picks_mood_or_cycle);
   UNITY_END();
 }
 

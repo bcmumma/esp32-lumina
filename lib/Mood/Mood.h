@@ -36,4 +36,49 @@ inline uint8_t fold(const StrandSettings &st, uint8_t hue, uint8_t driftValue) {
 // Under a mood, colours stay vivid: a pale strand colour (low saturation) still shows the mood.
 constexpr uint8_t kMinSaturation = 200;
 
+// Mood cycle (owner, 2026-11-21): with no mood picked ("Cycle" on the page), the receiver steps
+// through the page's moods in this order, holding each and fading to the next, on the S3's clock so
+// both rooms stay in step. Keep this list and its order the same as MOODS in index.html.
+struct Range { uint8_t from; uint8_t span; };
+constexpr uint8_t kMoods[][2] = {
+  {0, 24},     // Red-Orange
+  {16, 44},    // Orange-Yellow
+  {40, 90},    // Yellow-Green
+  {86, 130},   // Green-Cyan
+  {128, 171},  // Cyan-Blue
+  {165, 200},  // Blue-Purple
+  {187, 193},  // Purple
+  {227, 233},  // Pink
+  {225, 0},    // Pink-Red (wraps past red)
+};
+constexpr uint8_t kMoodCount = sizeof(kMoods) / sizeof(kMoods[0]);
+constexpr uint32_t kCycleHoldMs = 15000;  // each mood shows on its own for 15 s
+constexpr uint32_t kCycleFadeMs = 5000;   // then slides into the next over 5 s (9 moods = 3 min)
+
+// Moves a hue end the short way round the wheel (no end ever travels 128 steps or more).
+inline uint8_t slide(uint8_t a, uint8_t b, uint32_t t, uint32_t total) {
+  const int16_t d = (int8_t)(uint8_t)(b - a);
+  return (uint8_t)(a + (int16_t)(d * (int32_t)t / (int32_t)total));
+}
+
+inline Range cycle(uint32_t senderMs) {
+  const uint32_t period = kCycleHoldMs + kCycleFadeMs;
+  const uint8_t i = (uint8_t)((senderMs / period) % kMoodCount);
+  const uint8_t j = (uint8_t)((i + 1U) % kMoodCount);
+  const uint32_t phase = senderMs % period;
+  uint8_t from = kMoods[i][0], to = kMoods[i][1];
+  if (phase > kCycleHoldMs) {
+    const uint32_t t = phase - kCycleHoldMs;
+    from = slide(kMoods[i][0], kMoods[j][0], t, kCycleFadeMs);
+    to = slide(kMoods[i][1], kMoods[j][1], t, kCycleFadeMs);
+  }
+  return {from, (uint8_t)(to - from)};
+}
+
+// The range a strand's colours fold into: its own mood, or the cycle when it has none.
+inline Range range(const StrandSettings &st, uint32_t senderMs) {
+  if (active(st)) return {st.moodFrom, span(st)};
+  return cycle(senderMs);
+}
+
 }  // namespace mood

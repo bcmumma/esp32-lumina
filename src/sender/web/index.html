@@ -388,7 +388,7 @@ body.panel .meters { height: 64px; }
   <section class="panel" id="moodPanel">
     <h2>Colour mood</h2>
     <div class="moods" id="advMoods"></div>
-    <p class="note" id="moodNote">Off: the look's own colours (or SoundSwitch's). A mood keeps every look, Hybrid and SoundSwitch inside its two colours, drifting slowly between them. Halloween and DnB Split Original keep their colours.</p>
+    <p class="note" id="moodNote">Cycle: every look, Hybrid and SoundSwitch step through the moods below, about 20 s each, instead of their own colours (a look set to white stays white). A mood keeps them inside its colours, drifting slowly between them. Halloween and DnB Split Original keep their colours.</p>
   </section>
 
   <section class="panel" id="feelPanel">
@@ -654,10 +654,13 @@ const COLOURS = [["Red", 0, 255, "#ff2b2b"], ["Orange", 22, 255, "#ff8c1a"], ["Y
   ["Green", 86, 255, "#00e040"], ["Cyan", 128, 255, "#00d9ff"], ["Blue", 171, 255, "#2050ff"],
   ["Purple", 190, 255, "#9d4dff"], ["Pink", 222, 255, "#ff4db8"], ["White", 0, 0, "#ffffff"]];
 // Colour moods: name, from hue, to hue (going up the wheel; Pink–Red wraps past red), swatch ends.
+// No mood picked = Cycle: the receiver steps through this list in this order (lib/Mood kMoods; keep
+// the two the same). Purple and Pink are single colours (owner, 2026-11-21; they replaced Purple–Pink).
 const MOODS = [["Red–Orange", 0, 24, "#ff2b2b", "#ff8c1a"], ["Orange–Yellow", 16, 44, "#ff7a1a", "#ffd83d"],
   ["Yellow–Green", 40, 90, "#ffd83d", "#00e040"], ["Green–Cyan", 86, 130, "#00e040", "#00d9ff"],
   ["Cyan–Blue", 128, 171, "#00d9ff", "#2050ff"], ["Blue–Purple", 165, 200, "#2050ff", "#9d4dff"],
-  ["Purple–Pink", 190, 235, "#9d4dff", "#ff4db8"], ["Pink–Red", 225, 0, "#ff4db8", "#ff2b2b"]];
+  ["Purple", 187, 193, "#9d4dff", "#9d4dff"], ["Pink", 227, 233, "#ff4db8", "#ff4db8"],
+  ["Pink–Red", 225, 0, "#ff4db8", "#ff2b2b"]];
 // Strobe colours: name, code (0 = white, else hue + 1), swatch.
 const STROBE_COLOURS = [["White", 0, "#ffffff"], ["Red", 1, "#ff2b2b"], ["Orange", 23, "#ff8c1a"], ["Yellow", 43, "#ffd83d"],
   ["Green", 87, "#00e040"], ["Cyan", 129, "#00d9ff"], ["Blue", 172, "#2050ff"], ["Purple", 191, "#9d4dff"], ["Pink", 223, "#ff4db8"]];
@@ -819,7 +822,7 @@ function renderModes() {
   $("offBtn").setAttribute("aria-pressed", String(cur === 0));
 }
 function moodButtons(indices) {
-  return `<button class="moodbtn" data-mi="-1"><i style="background:linear-gradient(90deg,#f33,#fd3,#3e5,#3df,#35f,#d4f)"></i>Off</button>` +
+  return `<button class="moodbtn" data-mi="-1"><i style="background:linear-gradient(90deg,#f33,#fd3,#3e5,#3df,#35f,#d4f)"></i>Cycle</button>` +
     indices.map(i => { const [n, , , c1, c2] = MOODS[i]; return `<button class="moodbtn" data-mi="${i}"><i style="background:linear-gradient(90deg,${c1},${c2})"></i>${n}</button>`; }).join("");
 }
 function strobeButtons() {
@@ -972,7 +975,7 @@ function renderControl(c) {
   const age = c.artnetAgeMs > 4e9 ? "not seen since restart" : `last seen ${(c.artnetAgeMs / 1000).toFixed(c.artnetAgeMs < 10000 ? 1 : 0)} s ago`;
   const notes = {
     auto: `Following ${active}. SoundSwitch while it sends light; Hybrid for ${Math.round((c.hybridHoldMs || 10000) / 1000)} s after it stops or goes dark; then Audio. SoundSwitch ${age}.`,
-    hybrid: "Your look, in SoundSwitch's latest colour (or the colour mood). The music drives the motion and kicks.",
+    hybrid: "Your look, in the colour mood (or the mood cycle). The music drives the motion and kicks.",
     audio: "Lights react to the line input with the look below.",
     artnet: `SoundSwitch only. If it stops, the last frame holds. SoundSwitch ${age}.`,
     standalone: "The look below runs at a steady level, without audio.",

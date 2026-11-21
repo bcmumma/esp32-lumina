@@ -35,10 +35,19 @@ static uint8_t combined_brightness(const AudioLedPacket &p, const StrandSettings
 // A look colour: the strand hue plus the effect's offset. Under a colour mood it is folded into the
 // mood's hue range and drifts slowly between its two ends (lib/Mood). Halloween looks use fixed
 // colours (hsv_to_rgb directly), so moods leave them alone.
+// With no mood picked, looks follow the mood cycle (owner, 2026-11-21), except a white strand
+// (saturation 0 stays white) and DnB Split Original, which keeps its own colours.
+static bool plainColours = false;  // set while DnB Split Original draws
+
+static bool look_mood(const StrandSettings &st) {
+  return mood::active(st) || (!plainColours && st.saturation != 0);
+}
+
 static Rgb strand_color(const AudioLedPacket &p, const StrandSettings &st, uint8_t offset = 0, uint8_t value = 255) {
   const uint8_t hue = (uint8_t)(st.hue + p.globalHue + offset);
-  if (!mood::active(st)) return hsv_to_rgb(hue, st.saturation, value);
-  return hsv_to_rgb(mood::fold(st, hue, mood::drift(p.ms)), max<uint8_t>(st.saturation, mood::kMinSaturation), value);
+  if (!look_mood(st)) return hsv_to_rgb(hue, st.saturation, value);
+  const mood::Range r = mood::range(st, p.ms);
+  return hsv_to_rgb(mood::fold(r.from, r.span, hue, mood::drift(p.ms)), max<uint8_t>(st.saturation, mood::kMinSaturation), value);
 }
 
 // Strobe-type flashes (Kick Flash, the strobe modes, Hyper bursts, the gated kick looks) use the
@@ -659,7 +668,7 @@ void render_white_lightning(uint8_t s, const AudioLedPacket &p, const StrandSett
         int32_t idx = start + (int32_t)k * (random(0, 2) ? 1 : -1);
         if (idx < 0 || idx >= n) continue;
         uint8_t b = scale8_video(combined_brightness(p, st), (uint8_t)(255U - (uint16_t)k * 180U / len));
-        add_pixel(s, (uint16_t)idx, (k & 1U) ? (mood::active(st) ? look_flash(p, st, 110, b) : Rgb{0,(uint8_t)(b / 2U),b}) : look_flash(p, st, 0, b));
+        add_pixel(s, (uint16_t)idx, (k & 1U) ? (look_mood(st) ? look_flash(p, st, 110, b) : Rgb{0,(uint8_t)(b / 2U),b}) : look_flash(p, st, 0, b));
       }
     }
   }
@@ -911,9 +920,10 @@ void render_cells(uint8_t s, const AudioLedPacket &p, const StrandSettings &st, 
     level = scale8_video(level, (uint8_t)(255U - scale8(rt[s].flash, 225)));
     rt[s].flash = scale8(rt[s].flash, 215);
   }
-  // Colour mood: SoundSwitch's colours are folded into the mood's range like any look colour.
-  const bool moodOn = mood::active(st);
-  const uint8_t moodDrift = mood::drift(p.ms), moodSpan = mood::span(st);
+  // Colour mood: SoundSwitch's colours are folded into the mood's range like any look colour; with
+  // no mood picked they follow the mood cycle (owner, 2026-11-21: ignore SoundSwitch's colours).
+  const mood::Range moodRange = mood::range(st, p.ms);
+  const uint8_t moodDrift = mood::drift(p.ms), moodSpan = moodRange.span;
   for (uint16_t i = 0; i < n; i++) {
     const uint16_t along = rev ? (uint16_t)(n - 1U - i) : i;
     if (cells::in_gap(count, along, n, gap16)) {
@@ -923,10 +933,10 @@ void render_cells(uint8_t s, const AudioLedPacket &p, const StrandSettings &st, 
     uint8_t r, g, b;
     cells::sample_range(cellSnapshot, first, count, along, n, smooth, r, g, b);
     Rgb c = {scale8_video(r, level), scale8_video(g, level), scale8_video(b, level)};
-    if (moodOn && (c.r | c.g | c.b)) {
+    if (c.r | c.g | c.b) {
       uint8_t h, sat, v;
       rgb_to_hsv8(c, h, sat, v);
-      c = hsv_to_rgb(mood::fold(st.moodFrom, moodSpan, h, moodDrift), max<uint8_t>(sat, mood::kMinSaturation), v);
+      c = hsv_to_rgb(mood::fold(moodRange.from, moodSpan, h, moodDrift), max<uint8_t>(sat, mood::kMinSaturation), v);
     }
     set_pixel(s, i, c);
   }
@@ -1378,5 +1388,7 @@ void render_dnb_split_original(uint8_t s, const AudioLedPacket &p, const StrandS
   StrandSettings plain = st;
   plain.moodFrom = 0;
   plain.moodTo = 0;
+  plainColours = true;  // and no mood cycle either
   render_dnb_split(s, p, plain);
+  plainColours = false;
 }
