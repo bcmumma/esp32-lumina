@@ -523,6 +523,9 @@ body.panel .meters { height: 64px; }
 
   <details class="sec" id="audioSec"><summary>Audio input</summary>
     <div class="inner">
+      <div class="row" style="justify-content:space-between"><h2>Audio profile</h2><button class="btn small" id="audioRename">Rename</button></div>
+      <div class="seg" id="audioSeg"></div>
+      <p class="note">One per input (e.g. the DJ controller, an AVR pre-out). Each keeps its own tuning below; changes go to the lit one, and tapping another loads its tuning. Rename renames the lit one.</p>
       <div class="hmeters" id="hmeters"></div>
       <p class="note num" id="rawText"></p>
       <div id="tuneSliders" class="inner" style="margin:0"></div>
@@ -1355,6 +1358,20 @@ function wire() {
   for (const id of ["redScale", "greenScale", "blueScale", "gamma10"]) {
     $(id).oninput = (e) => { led[id] = +e.target.value; $("o_" + id).textContent = led[id]; queue({ [id]: led[id] }); };
   }
+  $("audioSeg").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const p = +b.dataset.p;
+    call("/api/audio?use=" + p).then(j => { if (j.names) audio = j; renderAudio(); return loadState(); })
+      .then(() => toast("Audio profile: " + (audio.names[p] || p + 1)), () => toast("Couldn't switch the audio profile", true));
+  };
+  $("audioRename").onclick = () => {
+    const cur = audio.names[audio.active] || "";
+    const n = prompt("Name for this audio profile (up to 20 characters)", cur);
+    if (n === null || !n.trim()) return;
+    call("/api/audio?rename=" + audio.active + "&name=" + encodeURIComponent(n.trim().slice(0, 20)))
+      .then(j => { if (j.names) audio = j; renderAudio(); }, () => toast("Couldn't rename it", true));
+  };
   let tuneTimer = null;
   for (const [id] of TUNING) {
     $("t_" + id).oninput = (e) => {
@@ -1375,7 +1392,20 @@ async function loadState() {
 async function refreshState() {
   if (document.hidden || !led || pending.size || sending || heldRange || Date.now() - lastLocalChange < 4000) return;
   try { const j = await call("/api/state"); if (!pending.size && Date.now() - lastLocalChange >= 4000) { led = j.led; cfg = j.cfg; renderAll(); } } catch (e) {}
+  if (screen === "setup") loadAudio();
 }
+// Audio profiles: one button per input, each with its own tuning and a name (/api/audio).
+let audio = { active: 0, names: [] };
+function renderAudio() {
+  const seg = $("audioSeg");
+  seg.textContent = "";
+  audio.names.forEach((n, i) => {
+    const b = document.createElement("button");
+    b.dataset.p = i; b.textContent = n; b.setAttribute("aria-pressed", String(i === audio.active));
+    seg.appendChild(b);
+  });
+}
+async function loadAudio() { try { const j = await call("/api/audio"); if (j.names) audio = j; } catch (e) {} renderAudio(); }
 let liveBusy = false;
 async function pollLive() {
   if (!liveBusy && !document.hidden) {
@@ -1392,6 +1422,7 @@ else try { const s = localStorage.getItem("lumina.screen"); if (s === "adv" || s
 loadFixtures();
 loadFeel();
 loadUi();
+if (!PANEL) loadAudio();
 control("");
 setInterval(() => { if (!document.hidden) control(""); }, 2000);
 setInterval(refreshState, 5000);

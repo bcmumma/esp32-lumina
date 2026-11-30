@@ -1,6 +1,6 @@
 # Project State
 
-_Last updated: 2026-11-21_
+_Last updated: 2026-11-29_
 
 ## Current
 
@@ -57,6 +57,9 @@ A change request, not a phase: the DJs who will run the lights asked for these. 
 - [x] Replacement S3 (2026-11-18): the first S3 was fried; the spare (same model) has the PCM1808 on GPIO 38/39/40/41 (`docs/HARDWARE.md`). The first PCM1808 read all zeros; a new module works (2026-11-21): tones land in the right bands, no clipping, FLX4 noise about 12 typical. Volume floor saved at 60 for the FLX4. Layout L1 and source Auto restored on the new board; the rest of its settings started from defaults *(Claude; owner)*
 - [x] Mood cycle (owner, 2026-11-21): with no mood picked (the button is now **Cycle**), every look, Hybrid and SoundSwitch step through the moods, 15 s each plus a 5 s fade, on the S3's clock; white strands, Halloween and DnB Split Original keep their colours. Purple–Pink replaced by single-colour Purple and Pink. Receiver-side (`lib/Mood`), packet unchanged. Builds warning-free, page script parses, cycle maths checked on the PC; both rooms updated over Wi-Fi (back at 62 fps). S3 flashed over UART (2026-11-21): mood tests 9/9 on the S3, boot clean, page serves Cycle, Purple and Pink, the touchscreen shows them (screenshot) *(Claude)*
 - [x] Owner checked the lights after the S3 flash: "everything seems right" (2026-11-21). From the S3's new spot, 30 s sample: room 1 −77 to −79 dBm, mostly 0% loss with brief blips to 3.5%; room 2 −68 dBm, 0% *(owner; Claude)*
+- [x] AVR pre-out tuning (2026-11-29): music from the pre-out is about a tenth of the FLX4's level and its hum reaches typical music on volume; floors set for it (volume 300, bass 24, mid 11, high 5, L/R gain 3.5). A fixed-level output (Zone 2 fixed, or a record out) would give the volume meter room again *(Claude; owner picks the output)*
+- [x] Audio profiles (owner, 2026-11-29): Setup → Audio input has two buttons, each with its own audio tuning and a name (Rename); tuning changes go to the lit one, tapping the other loads its tuning. Stored in their own namespace (`/api/audio`), so the saved config is unchanged. Build warning-free, page script parses; **not flashed** (the S3 needs USB) *(Claude)*
+- [ ] After the S3 flash: name them (e.g. DJ interface, AVR pre-out) and fill each with its tuning (FLX4: volume gain 0.9, floors 60/70/126/83, L/R 0.55; AVR: above), then switch between them and check the values come back *(Claude)*
 - [ ] 30-minute soak with the panel and one phone, rooms on: `loopUs`, `httpUs`, `minHeap` and room loss against the Phase 16 baseline *(Claude, once the rooms are powered)*
 - [ ] Owner: check on the lights: Strobe off = no whole-strip flashes on any look; Strobe on = a flash on each kick; then DnB Split Original, the EQ, strobe brightness *(owner)*
 - [ ] Owner/DJ look check: the six Club modes, moods, strobe colour, spaced cells, and strobe sensitivity through a real breakdown and drop *(owner)*

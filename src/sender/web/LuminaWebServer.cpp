@@ -29,6 +29,7 @@ static uint32_t ledDirtyMs = 0;   // 0 = nothing unsaved
 static uint32_t feelDirtyMs = 0;
 static void mark_led_dirty() { ledDirtyMs = millis() | 1U; }
 static void save_feel();
+static void note_tuning_changed();
 
 // // Web handlers
 // ============================================================
@@ -95,7 +96,10 @@ static void handle_set_tuning() {
 
   if (server.hasArg("shiftTo16")) cfg.shiftTo16 = clamp_int(server.arg("shiftTo16").toInt(), 12, 20);
 
-  if (server.args() > 0) mark_led_dirty();
+  if (server.args() > 0) {
+    mark_led_dirty();
+    note_tuning_changed();
+  }
   forceEspNowSend = true;
   no_cache();
   server.send(200, "application/json", "{\"ok\":true}");
@@ -189,6 +193,7 @@ static void handle_defaults() {
   reset_agc();
   reset_beat_state();
   mark_led_dirty();
+  note_tuning_changed();
   forceEspNowSend = true;
   no_cache();
   server.send(200, "application/json", "{\"defaults\":true}");
@@ -709,7 +714,124 @@ static void handle_feel() {
   server.send(200, "application/json", s);
 }
 
+// Audio profiles (owner, 2026-11-29): the audio tuning for each input (say the DJ controller and an
+// AVR pre-out), one button each, with a name the owner picks. Tuning changes go to the profile in
+// use; picking another one loads its tuning. They live in their own namespace, so the main config
+// blob (and everything saved before) is unchanged. The send interval isn't per input and stays put.
+static constexpr uint8_t kAudioProfiles = 2;
+static constexpr uint8_t kAudioNameMax = 20;  // bytes
+static TuningConfig audioProfile[kAudioProfiles];
+static char audioName[kAudioProfiles][kAudioNameMax + 1];
+static uint8_t audioActive = 0;
+static uint32_t audioDirtyMs = 0;
+
+static void note_tuning_changed() {
+  audioProfile[audioActive] = cfg;
+  audioDirtyMs = millis() | 1U;
+}
+
+static void load_audio_profiles() {
+  for (uint8_t i = 0; i < kAudioProfiles; i++) {
+    audioProfile[i] = cfg;
+    snprintf(audioName[i], sizeof(audioName[i]), "Audio %u", i + 1);
+  }
+  Preferences store;
+  if (store.begin("lumina_audio", true)) {  // fails on a board that never saved one: defaults above
+    audioActive = store.getUChar("active", 0);
+    if (audioActive >= kAudioProfiles) audioActive = 0;
+    char key[4];
+    for (uint8_t i = 0; i < kAudioProfiles; i++) {
+      snprintf(key, sizeof(key), "p%u", i);
+      // isKey first (a missing key logs an error); a size mismatch means an older layout: skip it.
+      if (store.isKey(key) && store.getBytesLength(key) == sizeof(TuningConfig)) store.getBytes(key, &audioProfile[i], sizeof(TuningConfig));
+      snprintf(key, sizeof(key), "n%u", i);
+      if (store.isKey(key)) store.getString(key, audioName[i], sizeof(audioName[i]));
+    }
+    store.end();
+  }
+  // What runs is the main config; keep the profile in use in step with it.
+  audioProfile[audioActive] = cfg;
+}
+
+static void save_audio_profiles() {
+  Preferences store;
+  if (!store.begin("lumina_audio", false)) return;
+  store.putUChar("active", audioActive);
+  char key[4];
+  for (uint8_t i = 0; i < kAudioProfiles; i++) {
+    snprintf(key, sizeof(key), "p%u", i);
+    store.putBytes(key, &audioProfile[i], sizeof(TuningConfig));
+    snprintf(key, sizeof(key), "n%u", i);
+    store.putString(key, audioName[i]);
+  }
+  store.end();
+}
+
+// Printable text only, without quotes or backslashes (so the JSON needs no escaping), trimmed,
+// at most kAudioNameMax bytes without splitting a UTF-8 character. False if nothing is left.
+static bool clean_audio_name(const String &in, char *out) {
+  String s = in;
+  s.trim();
+  char buf[64];
+  size_t len = 0;
+  for (size_t i = 0; i < s.length() && len < sizeof(buf) - 1; i++) {
+    const uint8_t c = (uint8_t)s[i];
+    if (c < 0x20 || c == 0x7F || c == '"' || c == '\\') continue;
+    buf[len++] = (char)c;
+  }
+  size_t n = len < kAudioNameMax ? len : kAudioNameMax;
+  while (n > 0 && n < len && ((uint8_t)buf[n] & 0xC0) == 0x80) n--;  // don't cut a character in two
+  while (n > 0 && buf[n - 1] == ' ') n--;
+  memcpy(out, buf, n);
+  out[n] = '\0';
+  return n > 0;
+}
+
+//   /api/audio                      -> {"active":0,"names":["Audio 1","Audio 2"]}
+//   /api/audio?use=N                load profile N's tuning (saved a few seconds later)
+//   /api/audio?rename=N&name=TEXT   rename profile N (1..20 bytes)
+static void handle_audio() {
+  if (server.hasArg("rename") && server.hasArg("name")) {
+    const int i = server.arg("rename").toInt();
+    char name[kAudioNameMax + 1];
+    if (i >= 0 && i < kAudioProfiles && clean_audio_name(server.arg("name"), name)) {
+      memcpy(audioName[i], name, sizeof(name));
+      audioDirtyMs = millis() | 1U;
+    }
+  }
+  if (server.hasArg("use")) {
+    const int i = server.arg("use").toInt();
+    if (i >= 0 && i < kAudioProfiles) {
+      audioProfile[audioActive] = cfg;
+      const uint16_t interval = cfg.packetIntervalMs;
+      audioActive = (uint8_t)i;
+      cfg = audioProfile[i];
+      cfg.packetIntervalMs = interval;
+      audioProfile[i] = cfg;
+      reset_agc();
+      reset_beat_state();
+      mark_led_dirty();
+      audioDirtyMs = millis() | 1U;
+      forceEspNowSend = true;
+    }
+  }
+  String s = "{\"active\":" + String(audioActive) + ",\"names\":[";
+  for (uint8_t i = 0; i < kAudioProfiles; i++) {
+    if (i) s += ",";
+    s += "\"";
+    s += audioName[i];
+    s += "\"";
+  }
+  s += "]}";
+  no_cache();
+  server.send(200, "application/json", s);
+}
+
 void web_autosave(uint32_t nowMs) {
+  if (audioDirtyMs && nowMs - audioDirtyMs >= kAutosaveMs) {
+    audioDirtyMs = 0;
+    save_audio_profiles();
+  }
   if (ledDirtyMs && nowMs - ledDirtyMs >= kAutosaveMs) {
     ledDirtyMs = 0;
     Serial.println(save_config() ? "Autosaved settings" : "WARNING: autosave failed (Preferences read-back)");
@@ -723,6 +845,7 @@ void web_autosave(uint32_t nowMs) {
 void setup_web_server() {
   load_ui_prefs();
   load_feel();
+  load_audio_profiles();
   server.on("/", handle_root);
   server.on("/api/state", handle_state);
   server.on("/api/live", handle_live);
@@ -738,6 +861,7 @@ void setup_web_server() {
   });
   server.on("/api/ui", handle_ui);
   server.on("/api/feel", handle_feel);
+  server.on("/api/audio", handle_audio);
   server.on("/api/setTuning", handle_set_tuning);
   server.on("/api/setLed", handle_set_led);
   server.on("/api/save", handle_save);
