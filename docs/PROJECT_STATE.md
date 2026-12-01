@@ -12,7 +12,7 @@ The DJ and firmware tracks merged at Phase 10. Phases 10–16 are done; the ROAD
 | Firmware | 17: not defined yet (draft below) | Not started | Not authorized |
 
 - Authorize a phase with `/start-milestone Phase <N>` in Claude Code. Until then, everything is read-only.
-- **Branch:** `main` holds v2 unchanged. `develop-v23` = `6b3d860` (Phases 7–15). Phase 16 is on `feature/show-hardening`, ready to fast-forward `develop-v23` (owner OK needed). The DJ changes (below) are on `feature/dj-feedback`, branched from Phase 16.
+- **Branch:** `main` is the clean public release of v3 (owner, 2026-11-30: `d15c2dd`, cleaned code plus new docs, no personal notes; v1/v2 Arduino stays at tag `v1.0.0`). It doesn't share files with the dev branches, so don't merge them into `main`: copy changes over cleaned, as in that commit. `develop-v23` = `6b3d860` (Phases 7–15). Phase 16 is on `feature/show-hardening`, ready to fast-forward `develop-v23` (owner OK needed). The DJ changes (below) are on `feature/dj-feedback`, branched from Phase 16.
 - **Last verified commit:** `313c620` on `feature/show-hardening` (Phase 16, closed 2026-10-28).
 - **Boards:** all three run the DJ-feedback firmware (`feature/dj-feedback`, 2026-10-31). The S3 now sits at its show spot on a USB charger (owner, 2026-10-31); it has no Wi-Fi update, so a change to the S3 or its page needs it back on USB. Receivers update over Wi-Fi with `tools/ota_update.py --room N`; USB only for recovery.
   - **Room 1** (`receiver`): strand 1 GPIO 33, strand 2 GPIO 25 (on, 450 LEDs; turn it off if it isn't wired, room 1 then runs about twice as fast).
