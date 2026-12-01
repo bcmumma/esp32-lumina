@@ -1,212 +1,94 @@
-# esp32-lumina
-# Lumina ESP32
+# Lumina
 
-Lumina is a distributed ESP32-based smart lighting platform featuring real-time audio analysis, browser-based configuration, ESP-NOW wireless control, and multi-strand addressable LED rendering.
+Music-reactive LED lighting for parties and small venues, built on two kinds of ESP32.
 
-The current v1.0 release is a working prototype that captures line-level audio from a PCM1808 I2S ADC, analyzes the signal on an ESP32-S3, broadcasts compact lighting-control packets over ESP-NOW, and renders effects on a separate ESP32 LED receiver.
+- An **ESP32-S3 "sender"** listens to line-level audio through a PCM1808 ADC, can take **Art-Net from SoundSwitch**, and serves a phone-friendly control page on your Wi-Fi.
+- One or two **ESP32 "receivers"** (one per room) get the show over **ESP-NOW** and drive up to two addressable LED strands each (WS2815 / WS2812 / WS2811 / SK6812).
 
-## Project Status
+The sender doesn't stream pixels. It sends a small packet (look, colours, audio levels, kicks) about 30 times a second, and each receiver draws the effect itself. That keeps the radio link light and long strips smooth.
 
-| Field | Value |
-|---|---|
-| Version | v1.0.0 |
-| Status | Working prototype |
-| Platform | ESP32-S3 sender + ESP32-WROOM receiver |
-| Primary LED target | WS2815 / WS2812-style addressable LEDs |
-| Communication | ESP-NOW |
-| Audio input | PCM1808 I2S ADC |
-| Web UI | Built-in ESP32 web server |
-
-## System Overview
+> **⚠️ Photosensitivity warning.** Lumina can flash and strobe. Flashing at roughly 3–30 flashes per second can trigger seizures in people with photosensitive epilepsy. Strobe is **off at every boot**, every flash is capped at **3 flashes/s by default** (hard limit 15/s), and Setup has a global switch that turns off all flashing. Warn your audience when strobe is in use.
 
 ```text
-Audio Source
-    │
-    ▼
-PCM1808 I2S ADC
-    │
-    ▼
-ESP32-S3 Sender
-    ├── I2S audio capture
-    ├── FFT audio analysis
-    ├── beat/onset detection
-    ├── browser-based configuration UI
-    ├── recorder control
-    └── ESP-NOW packet broadcast
-            │
-            ▼
-ESP32 LED Receiver
-    ├── ESP-NOW packet receiver
-    ├── multi-strand LED renderer
-    ├── color calibration
-    └── WS2815 / addressable LED output
+ DJ controller / AVR ──RCA──► PCM1808 ──I2S──► ESP32-S3 sender ──ESP-NOW──► Room 1 receiver ──► strands 1–2
+                                                  ▲     │                 └► Room 2 receiver ──► strands 3–4
+ SoundSwitch (Mac/PC) ──Art-Net (Wi-Fi)───────────┘     └── control page on your phone (Wi-Fi)
 ```
 
 ## Features
 
-* PCM1808 line-level stereo audio input
-* ESP32-S3 I2S master-mode audio capture
-* FFT-based spectral analysis
-* Beat/onset detection
-* ESP-NOW wireless sender/receiver architecture
-* Browser-based web interface
-* LED color and mode control
-* Hardware configuration page
-* Multi-strand LED support
-* Color calibration
-* Python-based recording helper
-* Configurable LED effects
-* Expandable architecture for future smart-home and AI scene control
+- **About 50 looks** in Club, General, Chill and Halloween groups, plus kick-driven and strobe looks.
+- **Five control sources:**
+  - **Auto:** SoundSwitch when it plays, otherwise audio.
+  - **SoundSwitch:** Art-Net only.
+  - **Hybrid:** your look, moved by the music.
+  - **Audio:** the look reacts to the line input.
+  - **Standalone:** no audio needed.
+- **Colour moods:** eight colour ranges, Purple and Pink, or **Cycle**, which steps through all of them. Both rooms stay in step.
+- **Strobe controls:** colour, brightness, sensitivity (flash only in loud parts), a max flash rate, and a kill switch.
+- **Audio profiles:** one renamable button per audio input, such as a DJ controller and an AVR pre-out. Each keeps its own tuning.
+- **Two rooms from one sender:** the page shows each room's status, frame rate, packet loss and signal.
+- **Wireless receiver updates:** started from the sender, so the receivers can stay mounted.
+- **Autosave:** settings are saved about 3 s after each change, in CRC-checked flash on the sender.
+- **On-device unit tests** for the protocol, Art-Net, routing, moods and more.
 
-## Hardware Used
+## What you need
 
-### Sender Node
+| Part | Notes |
+|---|---|
+| ESP32-S3 dev board (sender) | Tested: ESP32-S3-WROOM-1 **N16R8** (16 MB flash, 8 MB PSRAM) |
+| PCM1808 ADC module | Line-level stereo input on RCA |
+| ESP32 dev board per room (receiver) | Tested: ESP32-WROOM-32 (`esp32dev`) |
+| 12 V addressable strip(s) | Tested: WS2815, 30 LEDs/m, about 450 LEDs per room |
+| 12 V supply per room | Tested: 90 W; measured 3.7 A at full white for 450 LEDs |
+| 3.3 V → 5 V level shifter, 330 Ω resistors, fuses | One shifter channel and resistor per data line, one fuse per 12 V feed; see [docs/hardware.md](docs/hardware.md) |
 
-* ESP32-S3 development board
-* PCM1808 I2S ADC module
-* RCA line-level audio input
-* USB power/data connection
+## Quick start
 
-### Receiver Node
+1. **Wire it up:** [docs/hardware.md](docs/hardware.md).
+2. **Install** [PlatformIO](https://platformio.org/install), either in VS Code or the CLI.
+3. **Add your Wi-Fi:** copy `include/secrets.example.h` to `include/secrets.h` and fill it in. It's gitignored.
+4. **Flash the boards:**
+   ```sh
+   pio run -e sender -t upload --upload-port <sender port>
+   pio run -e receiver -t upload --upload-port <room 1 port>
+   pio run -e receiver_room2 -t upload --upload-port <room 2 port>   # optional second room
+   ```
+5. **Open the page:** go to `http://lumina.local/`, or the sender's IP, which it prints on its serial log at 115200 baud. Set your strands under **Setup → Strands**, then pick a look.
 
-* ESP32-WROOM development board
-* WS2815 12V addressable LED strip
-* External 12V LED power supply
-* Shared ground between ESP32 and LED power supply
+The full walkthrough is in [docs/setup.md](docs/setup.md).
 
-## Sender Wiring
+## Docs
 
-```text
-ESP32-S3 GPIO4  -> PCM1808 SCK / SCKI / MCLK
-ESP32-S3 GPIO5  -> PCM1808 BCK
-ESP32-S3 GPIO6  -> PCM1808 LRC / LRCK
-PCM1808 OUT     -> ESP32-S3 GPIO7
-GND             -> common GND
-```
+| Doc | What's in it |
+|---|---|
+| [docs/hardware.md](docs/hardware.md) | Pins, wiring, power, fusing, audio input levels, antenna tips |
+| [docs/setup.md](docs/setup.md) | Build, flash, first boot, wireless receiver updates |
+| [docs/using.md](docs/using.md) | The control page: Live, Advanced, Setup; sources, moods, strobe, audio tuning |
+| [docs/soundswitch.md](docs/soundswitch.md) | Driving Lumina from SoundSwitch over Art-Net |
+| [docs/api.md](docs/api.md) | The HTTP API |
+| [docs/how-it-works.md](docs/how-it-works.md) | Architecture, packet, storage, code layout |
+| [docs/tools.md](docs/tools.md) | PC tools: wireless updates, page builder, test bench |
+| [docs/troubleshooting.md](docs/troubleshooting.md) | When something doesn't work |
 
-PCM1808 mode pins:
-
-```text
-MD0     -> GND
-MD1     -> GND
-FMT/FMY -> GND
-```
-
-## Receiver Wiring
-
-Example working WS2815 test configuration:
-
-```text
-ESP32 GPIO25  -> WS2815 DI
-ESP32 GND     -> LED power supply GND
-12V PSU +     -> WS2815 +12V
-12V PSU GND   -> WS2815 GND
-```
-
-Recommended:
+## Repo layout
 
 ```text
-ESP32 GPIO25 -> 330 ohm resistor -> LED DI
-1000 uF capacitor across 12V and GND near LED strip input
+src/sender/     ESP32-S3 firmware: audio, Art-Net, web page and API, ESP-NOW
+src/receiver/   ESP32 receiver firmware: effects and LED output
+lib/            Shared, unit-tested modules (protocol, Art-Net, moods, routing, ...)
+test/           On-device unit tests (pio test -e sender_test)
+include/        secrets.example.h (copy to secrets.h)
+tools/          Page builder, wireless updater, test bench scripts
+docs/           Documentation
 ```
 
-## Software Requirements
+## Status
 
-* Arduino IDE or Arduino CLI
-* ESP32 board package by Espressif
-* Adafruit NeoPixel library
-* Python 3 for optional recording helper
-* pyserial for optional recorder
+This is a hobby project that runs a real two-room setup. It's shared as-is: expect to adjust pins, LED counts and audio tuning for your own build.
 
-## Arduino Settings
+This is version 3, a PlatformIO rebuild. The original Arduino sketches are in the [v1.0.0 release](https://github.com/bcmumma/esp32-lumina/releases/tag/v1.0.0).
 
-### Sender ESP32-S3
+## License
 
-Recommended settings:
-
-```text
-Board: ESP32S3 Dev Module
-USB CDC On Boot: Enabled
-Serial Monitor Baud: 115200
-```
-
-### Receiver ESP32-WROOM
-
-Recommended settings:
-
-```text
-Board: ESP32 Dev Module
-Serial Monitor Baud: 115200
-```
-
-## Important ESP-NOW Note
-
-The ESP-NOW receiver must use the same 2.4 GHz Wi-Fi channel as the sender.
-
-The sender prints the active Wi-Fi channel in Serial Monitor:
-
-```text
-Wi-Fi channel: X
-```
-
-Set the receiver firmware to that same channel before uploading.
-
-## Web Interface
-
-The sender hosts a web page on its local IP address.
-
-The page includes:
-
-* LED Colors
-* Hardware
-* Audio Tune
-* Recorder
-* Settings
-* Save controls
-
-The LED Colors tab is the main control page. Hardware and audio tuning are separated so the front page stays simple and mobile-friendly.
-
-## Recording Helper
-
-The Python recorder helper can communicate with the sender and save audio recordings from the PCM1808 input.
-
-Install pyserial:
-
-```bash
-pip install pyserial
-```
-
-Run the helper:
-
-```bash
-python pcm1808_web_recorder_agent.py
-```
-
-## Current Limitations
-
-* v1.0 is a working prototype, not yet a fully modular firmware architecture.
-* Beat detection works but still needs further refinement.
-* Receiver Wi-Fi channel currently needs to be manually matched to the sender.
-* Home Assistant and MQTT integration are planned but not implemented in v1.0.
-* AI-generated lighting scenes are planned for a future release.
-
-## Roadmap
-
-Future goals include:
-
-* PlatformIO migration
-* Modular firmware architecture
-* Improved lighting engine
-* Expanded effects library
-* Better BPM and beat tracking
-* Home Assistant integration
-* MQTT support
-* AI-generated lighting scenes
-* Multi-node synchronization
-* Professional diagnostics dashboard
-
-## Project Vision
-
-Lumina is intended to grow into a distributed smart lighting platform, not just a music-reactive LED project.
-
-The long-term goal is to support audio-reactive lighting, ambient scenes, smart-home automation, AI-generated scenes, and multiple synchronized LED receiver nodes.
+MIT; see [LICENSE](LICENSE).
