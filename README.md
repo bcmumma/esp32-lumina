@@ -7,8 +7,6 @@ Music-reactive LED lighting for parties and small venues, built on two kinds of 
 
 The sender doesn't stream pixels. It sends a small packet (look, colours, audio levels, kicks) about 30 times a second, and each receiver draws the effect itself. That keeps the radio link light and long strips smooth.
 
-> **⚠️ Photosensitivity warning.** Lumina can flash and strobe. Flashing at roughly 3–30 flashes per second can trigger seizures in people with photosensitive epilepsy. Strobe is **off at every boot**, every flash is capped at **3 flashes/s by default** (hard limit 15/s), and Setup has a global switch that turns off all flashing. Warn your audience when strobe is in use.
-
 ```text
  DJ controller / AVR ──RCA──► PCM1808 ──I2S──► ESP32-S3 sender ──ESP-NOW──► Room 1 receiver ──► strands 1–2
                                                   ▲     │                 └► Room 2 receiver ──► strands 3–4
