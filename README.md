@@ -85,6 +85,11 @@ docs/           Documentation
 
 This is a hobby project that runs a real two-room setup. It's shared as-is: expect to adjust pins, LED counts and audio tuning for your own build.
 
+Planning:
+adding configuration for communicating to a receiver via UDP or unicast
+adding relay controls for strobe and or other effects
+adding home assistant connections for smart lights
+
 Release v2.0 is a PlatformIO rebuild. The original Arduino sketches are in the [v1.0.0 release](https://github.com/bcmumma/esp32-lumina/releases/tag/v1.0.0), and the last Arduino version is in [commit 45b807d](https://github.com/bcmumma/esp32-lumina/tree/45b807d).
 
 ## License
